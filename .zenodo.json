@@ -2,8 +2,8 @@
   "title": "serial-audit: Separating expression scaling from sample selection in serial cancer biopsies",
   "upload_type": "software",
   "license": "MIT",
-  "version": "1.0.0",
-  "description": "Open-source command-line tool and study reproduction scripts implementing a two-stage paired audit to separate compositional expression rescaling from outcome-differential follow-up biopsy selection in longitudinal oncology trials, including optional exact two-sided permutation tests and Hodges-Lehmann location shifts.",
+  "version": "1.2.0",
+  "description": "Paired measurement audit with explicit patient-set and expression-scale comparisons, synthetic tests and source-based refitting workflows.",
   "creators": [
     {
       "name": "Zhou, Hang",
@@ -19,7 +19,6 @@
     "cervical cancer",
     "bulk RNA-seq deconvolution",
     "sample selection bias",
-    "principal stratification",
     "neoadjuvant clinical trials"
   ]
 }

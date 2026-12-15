@@ -29,11 +29,62 @@ class TestAudit(unittest.TestCase):
         self.assertEqual((x.entered_pCR, x.missing_pair_pCR, x.evaluable_pCR), (3,1,2))
     def test_finite(self):
         for col in ['score', 'epi', 'Tissue_DEMO','Reconstructed_DEMO']:
-            for v in (np.nan,np.inf,-np.inf):
+            for v in ((np.nan,np.inf,-np.inf) if col == 'Tissue_DEMO' else (np.inf,-np.inf)):
                 with self.subTest(col=col,v=v):
                     df=self.d.copy()
                     df.loc[0,col]=v
                     with self.assertRaises(ValueError): self.run_audit(df)
+    def test_missing_reconstruction_preserves_tissue(self):
+        self.d.loc[1,'Reconstructed_DEMO'] = np.nan
+        x = self.run_audit()
+        row = x[(x.rule==.2) & (x.scale=='Reconstructed')].iloc[0]
+        full = x[(x.rule=='All') & (x.scale=='Tissue')].iloc[0]
+        self.assertEqual((full.retained_pCR, row.eligible_pCR, row.missing_scale_pCR), (3,2,1))
+        self.assertEqual(row.excluded_pCR, 0)
+        matched = self.run_audit(self.d.loc[~self.d.case.eq('ex01')])
+        r2 = matched[(matched.rule=='All') & (matched.scale=='Tissue')].iloc[0]
+        self.assertAlmostEqual(row.all_tissue_change, r2.change)
+        self.assertNotAlmostEqual(row.all_tissue_change, full.change)
+    def test_missing_reference(self):
+        self.d.loc[0, 'epi'] = np.nan
+        x = self.run_audit().query("rule == 'All'").set_index('scale')
+        self.assertEqual(x.loc['Tissue','retained_pCR'],3)
+        self.assertEqual(x.loc['Relative','retained_pCR'],2)
+        self.assertEqual(x.loc['Reference','retained_pCR'],2)
+    def test_missing_score(self):
+        self.d.loc[1,'score'] = np.nan
+        x = self.run_audit().query("scale == 'Tissue'").set_index('rule')
+        self.assertEqual(x.loc['All','retained_pCR'],3)
+        self.assertEqual(x.loc[.2,'missing_score_T2_pCR'],1)
+        self.assertEqual(x.loc[.2,'eligible_pCR'],2)
+        self.assertEqual(x.loc[.2,'excluded_pCR'],0)
+        self.assertAlmostEqual(x.loc[.2,'selection_change'],0)
+    def test_crossed(self):
+        y = self.run_audit()
+        r = y[(y.rule==.2)&(y.scale=='Relative')].iloc[0]
+        ref = y[(y.rule==.2)&(y.scale=='Reference')].iloc[0]
+        for k in ['T1','T2','change']:
+            self.assertAlmostEqual(r['interaction_'+k], -ref['selection_'+k])
+            self.assertAlmostEqual(r['selection_'+k]-r['selection_tissue_'+k], r['interaction_'+k])
+            self.assertAlmostEqual(r['total_'+k], r['selection_tissue_'+k]+r['scale_shift_all_'+k]+r['interaction_'+k])
+            self.assertAlmostEqual(r['retained_scale_'+k]-r['all_tissue_'+k],r['total_'+k])
+        self.assertAlmostEqual(r.interaction_change, r.interaction_T2-r.interaction_T1)
+        self.assertTrue(np.isnan(ref.interaction_change))
+    def test_hedges_g(self):
+        y = self.run_audit()
+        row = y[(y.rule==.2) & (y.scale=='Tissue')].iloc[0]
+        a,b = np.array([2.1,3.,3.6]), np.array([2.9,3.1])
+        pooled = np.sqrt((2*a.var(ddof=1)+b.var(ddof=1))/3)
+        self.assertAlmostEqual(row.T1_g,(1-3/11)*(a.mean()-b.mean())/pooled)
+    def test_all_reconstruction_missing(self):
+        self.d['Reconstructed_DEMO'] = np.nan
+        z = self.run_audit()
+        self.assertTrue(z.loc[z.scale=='Reconstructed','change'].isna().all())
+        self.assertTrue(z.loc[(z.rule=='All') & (z.scale=='Tissue'),'change'].notna().all())
+    def test_malformed(self):
+        self.d['score'] = self.d['score'].astype(object)
+        self.d.loc[0,'score'] = 'malformed'
+        with self.assertRaises(ValueError): self.run_audit()
     def test_threshold(self):
         y = self.run_audit()
         self.assertEqual(y.columns[:len(LEGACY)].tolist(), LEGACY)

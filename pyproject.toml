@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "serial-audit"
-version = "1.0.0"
-description = "Two-stage paired audit separating compositional expression scaling from post-treatment sample selection in longitudinal oncology biopsy trials"
+version = "1.2.0"
+description = "Paired biopsy contrasts across expression scales and sample eligibility rules"
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.10"
@@ -19,7 +19,6 @@ keywords = [
   "bulk-rna-seq",
   "deconvolution",
   "selection-bias",
-  "principal-stratification",
   "translational-oncology"
 ]
 classifiers = [
@@ -37,7 +36,9 @@ classifiers = [
 dependencies = [
   "numpy>=1.26",
   "pandas>=2.1",
-  "scipy>=1.11"
+  "scipy>=1.11",
+  "statsmodels>=0.14",
+  "threadpoolctl>=3.1"
 ]
 
 [project.scripts]

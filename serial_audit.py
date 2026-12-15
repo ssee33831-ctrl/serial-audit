@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 from scipy.stats import norm, t
 from statsmodels.stats.proportion import confint_proportions_2indep
+__version__ = '1.2.0'
 
 LEGACY = ('marker rule scale retained_pCR retained_non exclusion_difference lower upper '
           'T1 T1_low T1_high T2 T2_low T2_high change change_low change_high shift_T2 shift_low shift_high').split()
@@ -45,9 +46,11 @@ def _check(d, marker, allow_incomplete):
     group = by.non_pCR.first()
     usable = d.tech_ok.eq(1)
     for col in measures:
-        d[col] = pd.to_numeric(d[col], errors='coerce')
-    if not np.isfinite(d.loc[usable, measures].to_numpy(float)).all():
-        raise ValueError('Missing or nonfinite measurement in a visit marked usable.')
+        d[col] = pd.to_numeric(d[col], errors='raise')
+    if np.isinf(d.loc[usable, measures].to_numpy(float)).any():
+        raise ValueError('Infinite measurement in a visit marked usable.')
+    if d.loc[usable, gene].isna().any():
+        raise ValueError('Tissue abundance is required for a technically usable visit.')
     missing = by.size().ne(2)
     if missing.any() and not allow_incomplete:
         raise ValueError('Missing visit. Reconcile the record or use --allow-incomplete.')
@@ -80,6 +83,17 @@ def _contrast(x, mask, non):
     df = (s + t2)**2 / (s*s/(len(p)-1) + t2*t2/(len(q)-1))
     delta = float(t.ppf(.975, df) * np.sqrt(s + t2))
     return [diff, diff-delta, diff+delta]
+
+
+def _g(x, mask, non):
+    a, b = [x[mask & arm].to_numpy(float) for arm in (non, ~non)]
+    if min(len(a), len(b)) < 2:
+        return np.nan
+    df = len(a)+len(b)-2
+    pooled = np.sqrt(((len(a)-1)*a.var(ddof=1)+(len(b)-1)*b.var(ddof=1))/df)
+    if pooled <= 1e-10:
+        return np.nan
+    return (1-3/(4*df-1)) * (a.mean()-b.mean()) / pooled
 
 
 def _mw_critical(n1, n2, alpha=0.05):
@@ -168,20 +182,28 @@ def audit(d, marker, thresholds=DEFAULT, allow_incomplete=False, exact_permutati
         raise ValueError('Permutation limits must be positive integers.')
     a, b, flow, scales = _check(d, marker, allow_incomplete)
     non = a.non_pCR.eq(1)
-    u, v = int((~non).sum()), int(non.sum())
-    rows, all_vals = [], {}
+    rows = []
+    complete = pd.Series(True, index=a.index)
+    tissue1, tissue2 = scales['Tissue']
     for cut in [None] + cuts:
-        keep = pd.Series(True, index=b.index) if cut is None else b.score.ge(cut)
-        pre = pd.Series(True, index=a.index) if cut is None else a.score.ge(cut)
-        counts = dict(flow)
-        for lab, group in zip(LABELS, [~non, non]):
-            counts['excluded_' + lab] = int((~keep & group).sum())
-            counts['retained_' + lab] = counts['pass_T2_' + lab] = int((keep & group).sum())
-            counts['pass_T1_' + lab] = int((pre & group).sum())
-        i, j = counts['excluded_pCR'], counts['excluded_non']
-        ci = (np.nan, np.nan) if cut is None or min(u,v)==0 else confint_proportions_2indep(
-            i, u, j, v, method='newcomb', compare='diff')
         for scale, (x, y) in scales.items():
+            observed = x.notna() & y.notna()
+            base = observed & (complete if cut is None else b.score.notna())
+            keep = base if cut is None else base & b.score.ge(cut)
+            pre = base if cut is None else base & a.score.ge(cut)
+            counts = dict(flow)
+            for lab, group in zip(LABELS, [~non, non]):
+                counts['missing_scale_'+lab] = int((~observed & group).sum())
+                counts['missing_score_T2_'+lab] = int((observed & b.score.isna() & group).sum())
+                counts['missing_score_T1_'+lab] = int((observed & a.score.isna() & group).sum())
+                counts['eligible_'+lab] = int((base & group).sum())
+                counts['excluded_'+lab] = int((base & ~keep & group).sum())
+                counts['retained_'+lab] = counts['pass_T2_'+lab] = int((keep & group).sum())
+                counts['pass_T1_'+lab] = int((pre & group).sum())
+            i, j = counts['excluded_pCR'], counts['excluded_non']
+            u, v = counts['eligible_pCR'], counts['eligible_non']
+            ci = (np.nan, np.nan) if cut is None or min(u,v)==0 else confint_proportions_2indep(
+                i, u, j, v, method='newcomb', compare='diff')
             rec = dict(marker=marker, rule='All' if cut is None else cut, scale=scale,
                        exclusion_difference=(i/u-j/v if min(u,v) else np.nan), lower=ci[0], upper=ci[1], **counts)
             shifts = {'T1':x, 'T2':y, 'change':y-x}
@@ -195,6 +217,8 @@ def audit(d, marker, thresholds=DEFAULT, allow_incomplete=False, exact_permutati
                 suffix = key if key != 'shift_T2' else 'shift'
                 point, low, high = _contrast(value, keep, non)
                 rec[key], rec[suffix + '_low'], rec[suffix + '_high'] = point, low, high
+                if key in ('T1', 'T2', 'change'):
+                    rec[key + '_g'] = _g(value, keep, non)
                 if np.isfinite(point) and not np.isfinite(low):
                     flags.append(key)
                 if exact_permutation and key in ('T1', 'T2', 'change'):
@@ -207,10 +231,20 @@ def audit(d, marker, thresholds=DEFAULT, allow_incomplete=False, exact_permutati
                     rec[key + '_hl_high'] = hlh
             if exact_permutation:
                 rec['perm_mode'] = perm_modes[0] if perm_modes else 'fewer_than_two'
-            if cut is None:
-                all_vals[scale] = rec.copy()
-            for key in ['T1','T2','change']:
-                rec['selection_' + key] = rec[key] - all_vals[scale][key]
+            for key, whole in [('T1', tissue1), ('T2', tissue2), ('change', tissue2 - tissue1)]:
+                # Compute all four cells on the same two sets for this scale and rule.
+                at = _contrast(whole, base, non)[0]
+                rt = _contrast(whole, keep, non)[0]
+                ax = _contrast(shifts[key], base, non)[0]
+                rx = rec[key]
+                rec['all_tissue_'+key], rec['retained_tissue_'+key] = at, rt
+                rec['all_scale_'+key], rec['retained_scale_'+key] = ax, rx
+                rec['selection_'+key], rec['selection_tissue_'+key] = rx-ax, rt-at
+                if scale != 'Reference':
+                    rec['scale_shift_all_'+key] = ax-at
+                    rec['scale_shift_retained_'+key] = rx-rt
+                    rec['interaction_'+key] = (rx-ax) - (rt-at)
+                    rec['total_'+key] = rx-at
             if min(u-i, v-j) < 2:
                 rec['status'] = 'fewer_than_two'
             elif flags:
@@ -224,6 +258,7 @@ def audit(d, marker, thresholds=DEFAULT, allow_incomplete=False, exact_permutati
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--version', action='version', version=__version__)
     p.add_argument('table', type=Path)
     p.add_argument('marker')
     p.add_argument('out', type=Path)

@@ -1,93 +1,121 @@
-"""Check aggregate arithmetic without patient data. Pass the supplementary tables ZIP as argument."""
-import sys, zipfile, io
+# SPDX-License-Identifier: MIT
+"""Verify the demonstration, release manifest and published NACI aggregate arithmetic."""
 from pathlib import Path
+import hashlib
+from math import comb
 import numpy as np
 import pandas as pd
-from scipy.stats import ttest_ind_from_stats
-from statsmodels.stats.proportion import confint_proportions_2indep
+from scipy.stats import t as student_t
 from statsmodels.stats.multitest import multipletests
+from statsmodels.stats.proportion import confint_proportions_2indep
+from serial_audit import audit
 
-def check(path):
-    with zipfile.ZipFile(path) as archive:
-        assert archive.testzip() is None
-        def get(k):
-            return pd.read_csv(io.BytesIO(archive.read(k+'.tsv')),sep='\t')
-        index=get('Index')
-        assert len(index)==index.file.nunique()==93
-        assert set(index.file)==set(archive.namelist())-{'Guide.txt','Index.tsv'}
-        for row in index.itertuples():
-            tab=get(row.file[:-4])
-            assert tab.shape==(row.rows,row.columns)
-            assert ','.join(tab.columns)==row.fields
-        mp=get('S8_Paired/ProgrammeMap')
-        mp_all=mp.loc[mp.programme.eq('FAN_MP1_OXPHOS_RNA')]
-        assert set(mp_all.series)=={'naci','gse297038'} and mp_all.defined.eq(30).all()
-        mp_base=mp_all.loc[~mp_all.method.str.startswith('benign11')]
-        assert mp_base.used.eq(mp_base.series.map({'naci':15,'gse297038':28})).all()
-        assert mp.genes.str.split('|',regex=False).map(lambda x: len(set(x))).eq(mp.used).all()
-        prefix='S10_Reconstruction/'
-        stats=get(prefix+'Contrasts')
-        key=['gene','scale','time']
-        assert len(stats)==450 and not stats.duplicated(key).any()
-        assert stats.gene.nunique()==15 and stats.scale.nunique()==10
-        assert set(stats.time)=={'T1','T2','Change'}
-        np.testing.assert_allclose(stats.difference,stats.mean_non-stats.mean_pCR,atol=1e-9)
-        df=stats.n_non+stats.n_pCR-2
-        pooled=np.sqrt(((stats.n_non-1)*stats.sd_non**2+(stats.n_pCR-1)*stats.sd_pCR**2)/df)
-        gg=(1-3/(4*df-1))*stats.difference/pooled.where(pooled>1e-10)
-        np.testing.assert_allclose(stats.g,gg,atol=1e-8)
-        p=ttest_ind_from_stats(stats.mean_non,stats.sd_non,stats.n_non,
-                              stats.mean_pCR,stats.sd_pCR,stats.n_pCR,equal_var=False).pvalue
-        np.testing.assert_allclose(stats.p,p,atol=1e-8)
-        q=stats.groupby(['scale','time']).p.transform(lambda p:multipletests(p.fillna(1),method='fdr_bh')[1]).where(stats.p.notna())
-        np.testing.assert_allclose(stats.q_p,q,atol=1e-8)
-        link=get(prefix+'LinkedShifts')
-        assert len(link)==855 and not link.duplicated(key+['comparator']).any()
-        base=stats.set_index(key)[['difference','g']]
-        left=base.loc[pd.MultiIndex.from_frame(link[key])].values
-        right=base.loc[pd.MultiIndex.from_frame(link[['gene','comparator','time']])].values
-        np.testing.assert_allclose(left-right,link[['delta_log_contrast','delta_g']],atol=1e-8)
-        sel=get(prefix+'Selection')
-        assert len(sel)==225
-        np.testing.assert_allclose(sel['shift'],sel.retained-sel['all'],atol=1e-8)
-        shifts=sel.pivot(index=['gene','rule'],columns='component',values='shift')
-        np.testing.assert_allclose(shifts.Change,shifts.T2-shifts.T1,atol=1e-8)
-        ok=(sel.n_non>=2)&(sel.n_pCR>=2)
-        assert sel.loc[~ok,['retained','shift','low','high']].isna().all().all()
-        assert (sel.loc[ok,'valid']+sel.loc[ok,'failed']==sel.loc[ok,'attempted']).all()
-        assert (sel.valid_distinct<=sel.valid).all()
-        post=get(prefix+'Crossed')
-        assert len(post)==18 and set(post.score)=={'project','IP_default'}
-        assert post.cutoff.eq(.10).all() and post.marker.eq('CEACAM6').all()
-        assert post.draws.eq(10000).all() and post.kept_pCR.eq(3).all()
-        assert post.kept_non.eq(post.score.map({'project':14,'IP_default':15})).all()
-        for score,x in post.groupby('score'):
-            assert len(x)==x.term.nunique()==9
-            m=x.set_index('term').contrast
-            for key in ['tissue','relative','scale']:
-                np.testing.assert_allclose(m['retained_'+key]-m['all_'+key],m['selection_'+key],atol=1e-9)
-            for panel in ['all','retained']:
-                np.testing.assert_allclose(m[panel+'_relative']-m[panel+'_tissue'],m[panel+'_scale'],atol=1e-9)
-            np.testing.assert_allclose(m.selection_relative-m.selection_tissue,m.selection_scale,atol=1e-9)
-            assert x.usable.eq(9163).all()
-            if score=='project':
-                y=sel[(sel.rule==.10)&(sel.gene=='CEACAM6')&(sel.component=='Change')]
-                assert len(y)==1 and y.valid.iloc[0]==9163 and y.failed.iloc[0]==837
-                cols=['contrast','conditional_low','conditional_high']
-                np.testing.assert_allclose(x.loc[x.term=='selection_tissue',cols].values,
-                                           y[['shift','low','high']].values,atol=1e-9)
-        q=get(prefix+'ClusterSensitivity')
-        np.testing.assert_allclose(q.study_MAE-q.IP_LODO_MAE,q.study_minus_IP,atol=1e-9)
-        ep=get(prefix+'ExactPermutation_HL')
-        assert len(ep)==18 and (ep.perm_mode=='exact').all() and set(ep.n_combinations)=={20349,680}
-        ops=get('S2_Benchmark/outcome_prior_shrinkage')
-        assert len(ops)==27 and np.allclose(ops.mean_f_non_pcr,0.45) and np.allclose(ops.mean_f_pcr,0.12)
-        rules=get('S9_Audit/AuditRules')
-        for row in rules.itertuples():
-            diff=row.excluded_pCR/5-row.excluded_non/16
-            lo,hi=confint_proportions_2indep(row.excluded_pCR,5,row.excluded_non,16,method='newcomb',compare='diff')
-            np.testing.assert_allclose([diff,lo,hi],[row.exclusion_difference,row.low,row.high],atol=1e-8)
-    print('PASS',len(index),'tables,',len(stats),'contrasts,',len(link),'linked shifts,',len(sel),'selection summaries,',len(rules),'exclusion rules,',len(post),'crossed rows and MP1 coverage.')
+HERE = Path(__file__).resolve().parent
 
-if __name__=='__main__':
-    check(Path(sys.argv[1]))
+
+def require(check, message):
+    if not check:
+        raise ValueError(message)
+
+
+def equal(a, b):
+    np.testing.assert_allclose(a, b, rtol=1e-8, atol=2e-9, equal_nan=True)
+
+
+def load(name):
+    return pd.read_csv(HERE / name, sep='\t')
+
+
+def contrasts(df):
+    valid = df.loc[df.n_non.ge(2) & df.n_pCR.ge(2)]
+    require(df.loc[~df.index.isin(valid.index), ['difference','g','low','high','mean_pCR','mean_non']].isna().all().all(),
+            'Sparse contrast suppression')
+    d = valid.mean_non - valid.mean_pCR
+    equal(d, valid.difference)
+    n, m = valid.n_non, valid.n_pCR
+    a, b = valid.sd_non**2, valid.sd_pCR**2
+    v = a/n + b/m
+    df_w = v**2 / ((a/n)**2/(n-1) + (b/m)**2/(m-1))
+    equal(valid.welch_df, df_w)
+    width = student_t.ppf(.975, df_w)*np.sqrt(v)
+    equal(valid.low, d-width)
+    equal(valid.high, d+width)
+    g = (1-3/(4*(n+m-2)-1))*d / np.sqrt(((n-1)*a + (m-1)*b)/(n+m-2))
+    equal(valid.g, g)
+    for key, chunk in valid.loc[valid.family.ne('none')].groupby(['universe','scale','time','family']):
+        require(len(chunk) == (15 if key[-1]=='panel15' else 12), 'Unexpected BH family size')
+        p = 2 * student_t.sf(abs(chunk.difference)/np.sqrt(v.loc[chunk.index]), df_w.loc[chunk.index])
+        equal(chunk.p, p)
+        equal(chunk.q_p, multipletests(p, method='fdr_bh')[1])
+
+
+def crossed(df):
+    keys = ['gene','universe','rule','scale','time']
+    x = df.pivot(index=keys,columns='term',values='contrast')
+    equal(x.retained_scaled - x.all_scaled, x.selection_scaled)
+    equal(x.retained_tissue - x.all_tissue, x.selection_tissue)
+    equal(x.all_scaled - x.all_tissue, x.all_scale)
+    equal(x.retained_scaled - x.retained_tissue, x.retained_scale)
+    equal(x.interaction, x.selection_scaled - x.selection_tissue)
+    equal(x.interaction, x.retained_scale - x.all_scale)
+    equal(x.total, x.all_scale + x.selection_tissue + x.interaction)
+    equal(x.total, x.retained_scaled - x.all_tissue)
+    y = df.pivot(index=keys[:-1]+['term'],columns='time',values='contrast')
+    equal(y.Change, y.T2 - y.T1)
+    require((df.distinct_usable <= df.usable).all() and (df.usable <= df.draws).all(), 'Bootstrap denominator')
+
+
+def validate():
+    test = load('synthetic.tsv')
+    demo = audit(test, 'DEMO')
+    demo['rule'] = demo.rule.astype(str)
+    pd.testing.assert_frame_equal(demo, load('expected.tsv'), check_dtype=False, rtol=1e-9, atol=1e-9)
+    if not (HERE/'results_index.tsv').exists():
+        print('PASS. Synthetic example. No study aggregate manifest supplied.')
+        return
+    info = load('results_index.tsv')
+    bundle = {}
+    require(info.file.is_unique, 'Duplicate file in manifest')
+    require(set(info.file) == {p.name for p in (HERE/'results').glob('*.tsv')}, 'Release manifest mismatch')
+    for key in info.itertuples():
+        rel = 'results/' + key.file
+        require(hashlib.sha256((HERE/rel).read_bytes()).hexdigest() == key.sha256, 'Changed aggregate file '+key.file)
+        frame = load(rel)
+        require(frame.shape == (key.rows, key.columns), 'Incorrect dimensions in '+key.file)
+        bundle[Path(key.file).stem] = frame
+    contrasts(bundle['contrasts'])
+    for name in ['table2','transfers']:
+        columns = ['universe','rule','gene','scale','time']
+        source = bundle['contrasts'].set_index(columns)
+        subset = bundle[name].set_index(columns)
+        pd.testing.assert_frame_equal(source.loc[subset.index], subset, check_dtype=False)
+    sim = bundle['g_coverage']
+    require(len(sim) == 12 and sim.draws.min() == 50000, 'Simulation design')
+    for name in ['welch','legacy_g','legacy_g_df_target']:
+        cov = sim[name+'_hits']/sim.draws
+        equal(sim[name+'_coverage'], cov)
+        equal(sim[name+'_mcse'], np.sqrt(cov*(1-cov)/sim.draws))
+    zero = sim.loc[sim.target_smd==0]
+    equal(zero.welch_hits, zero.legacy_g_hits)
+    crossed(bundle['crossed'])
+    crossed(bundle['epi4'])
+    for r in bundle['retention'].itertuples():
+        require(r.retained_pCR + r.excluded_pCR == r.n_pCR == 5 and r.retained_non + r.excluded_non == r.n_non == 16, 'Denominator')
+        if r.rule != 'All':
+            equal(r.exclusion_difference, r.excluded_pCR/5 - r.excluded_non/16)
+            equal([r.low,r.high], confint_proportions_2indep(r.excluded_pCR,5,r.excluded_non,16,method='newcomb',compare='diff'))
+    for r in bundle['permutation'].itertuples():
+        require(r.allocations == comb(r.n_non+r.n_pCR,r.n_pCR), 'Label enumeration')
+        equal(r.allocations*r.permutation_p, round(r.allocations*r.permutation_p))
+    signs = bundle['contrasts'].query("time=='T2' and rule=='All' and family=='panel15'")
+    for univ in ['native','common']:
+        m = signs[signs.universe==univ].pivot(index='gene',columns='scale',values='difference')
+        equal(np.sign(m.Reconstructed), np.sign(m.IP_default))
+        require((np.sign(m.Reconstructed) != np.sign(m.Tissue)).sum()==(7 if univ=='native' else 6),'Sign count')
+        grid = bundle['grid'].query('universe == @univ')
+        require(len(grid) == 81 and not grid.duplicated(['floor_B','floor_D','prior_A','half_sat']).any(), 'Parameter grid')
+    print(f'PASS. Synthetic example, {len(info)} aggregate files and selected arithmetic checks.')
+
+
+if __name__ == '__main__':
+    validate()

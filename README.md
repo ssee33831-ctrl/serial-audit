@@ -1,71 +1,74 @@
-# serial-audit (`serial_audit.py`)
+# serial-audit 1.2.0
 
-**Separating expression scaling from sample selection in serial cancer biopsies**
+A source distribution for auditing paired baseline and on-treatment measurements. The software reports how a follow-up eligibility rule changes the baseline contrast, the follow-up contrast and the difference in paired changes. Each four-cell comparison holds patient membership constant while changing expression scale.
 
-`serial-audit` (`serial_audit.py`) is an MIT-licensed, platform-independent Python tool that separates compositional expression rescaling from post-treatment sample selection when comparing paired baseline (`T1`) and on-treatment (`T2`) biopsies stratified by subsequent clinical outcome (such as pathological complete response, `pCR`).
+## Quick start
 
-## Overview
+Use Python 3.12 and the versions in `requirements.txt` for the tested configuration. The source distribution requires NumPy, pandas, SciPy, statsmodels and threadpoolctl. The general tool runs directly, or can be installed with `python -m pip install .` in an appropriate project environment. The package entry point covers the general tool. Study scripts run from the source directory.
 
-In window-of-opportunity and neoadjuvant oncology trials, therapy-induced tumour clearance selectively lowers follow-up tumour purity among responders. Because longitudinal analyses require matched pairs, excluding a low-purity `T2` biopsy simultaneously removes that patient's `T1` pretreatment specimen, shifting the baseline comparison and conflating compositional rescaling with subset attrition.
+Run from the directory containing this file with new output names.
 
-`serial_audit.py` implements a two-stage paired audit:
-1. **Stage 1 (Fixed-patient scaling audit):** Holds the evaluable patient pairs fixed (`All`) and compares unstandardised (`log2` mean differences, 95% Welch CIs) and standardised (`Hedges' g`) group contrasts across whole-biopsy abundance (`Tissue`), reference-denominated expression (`Relative = Tissue - epi`), the reference series itself (`Reference`), and an optional deconvolved tumour-compartment reconstruction (`Reconstructed`), reporting within-patient scale shifts relative to whole tissue.
-2. **Stage 2 (Fixed-scale follow-up selection audit):** Holds each expression scale fixed while applying user-specified `T2` composition thresholds across both visits, tallying outcome-stratified exclusions (`pCR` minus `non-pCR` exclusion difference with 95% Newcombe CIs), recalculating `T1`, `T2`, and paired-change (`T2 - T1`) contrasts in the retained pairs, partitioning the paired-change selection displacement (`selection_change = selection_T2 - selection_T1`), and withholding two-group contrasts whenever filtering leaves fewer than two observations in either outcome arm.
-3. **Optional small-sample non-parametric module (`--exact-permutation`):** Computes exact two-sided permutation *P* values on mean differences whenever $\binom{N}{n_1} \le 50,000$ (with automatic fixed-seed Monte Carlo permutation fallback above `--max-exact`) alongside **Hodges-Lehmann** pairwise median location shifts and exact Mann-Whitney *U* rank-inversion 95% confidence intervals.
-
-## Requirements & Installation
-
-- **Operating system:** Platform independent (Linux, macOS, Windows)
-- **Python:** 3.10+ (tested on Python 3.12)
-- **Dependencies:** `numpy`, `pandas`, `scipy` (and `statsmodels`, `R 4.5.2` + `InstaPrism 0.1.6` for optional companion study scripts in `study/`)
-
-Install locally in editable or standard mode:
-
-```bash
-pip install .
-```
-
-Or run `serial_audit.py` directly without installation.
-
-## Quickstart & Verification
-
-Run the unit test suite (`11` regression and edge-case tests on synthetic paired data):
-
-```bash
+```sh
 python -B test_audit.py
+python -B serial_audit.py synthetic.tsv DEMO demo.tsv
+python -B serial_audit.py synthetic.tsv DEMO demo_perm.tsv --thresholds 0.1 0.2 0.3 --exact-permutation
+python -B verify_summaries.py
+python -B g_coverage.py simulation.tsv
 ```
 
-Execute the standalone audit on the bundled synthetic dataset:
+The 18 tests use synthetic inputs. The default demonstration contains seven synthetic cases, one technical failure and six complete evaluable pairs. Its 24 output rows cover four scales and six rules including the unfiltered analysis. The verifier compares the synthetic example with `expected.tsv`, and, if companion summaries are present, checks SHA-256 digests against `results_index.tsv` and tests arithmetic relationships within the aggregate files. The separate simulation assesses interval coverage without patient data.
 
-```bash
-python -B serial_audit.py synthetic.tsv DEMO trial.tsv --thresholds 0.1 0.15 0.2 0.25 0.3
+## Use with an independent cohort
+
+Supply a tab-separated table with one row per patient and visit. The marker argument must match the suffix of the desired expression column.
+
+| Column | Definition |
+| --- | --- |
+| case | Locally coded patient key unique within each visit |
+| time | T1 at baseline or T2 at follow-up |
+| non_pCR | 1 for non-pCR, 0 for pCR. For another binary outcome, document how the groups map to 1 and 0. |
+| tech_ok | Optional 0 or 1. A zero excludes both visits from technical eligibility. The default is 1. |
+| score | Continuous eligibility score. At each cutoff both visits are retained if the T2 score is at least the cutoff. T1 pass counts describe the same cutoff applied separately at baseline. |
+| epi | Reference summary on the same log scale as the marker |
+| Tissue_DEMO | Required whole-biopsy value for marker DEMO |
+| Reconstructed_DEMO | Optional model-derived value for the same marker |
+
+The tool rejects duplicate patient visits, inconsistent outcomes, infinite values and missing tissue values for technically usable measurements. Missing visits trigger an error by default. Use `--allow-incomplete` to count and omit incomplete pairs explicitly. An unavailable score, reference or reconstruction can be marked NA. The tissue comparison retains technically eligible pairs even when a reconstruction is missing. Relative and reconstructed comparisons require that scale at both visits. The unfiltered row allows missing T2 scores. A cutoff requires an observed T2 score in both the all-pair and retained-pair cells for that comparison. The score is observed at T2 once per patient.
+
+Group counts progress from `entered` to `evaluable` after accounting for incomplete or technically failed pairs. The fields `missing_scale` and `missing_score_T2` report further missingness by outcome group. The `eligible` counts are the actual denominators for each row. They equal `retained` plus `excluded`. Follow-up exclusion differences use group 0 minus group 1 and a Newcombe 95% interval. Expression differences use group 1 minus group 0. The rows contain Welch intervals and descriptive pooled-SD Hedges' g point estimates for T1, T2 and the within-patient change. When either group has fewer than two patients the program records counts and suppresses that comparison. A zero variance status identifies an unavailable interval.
+
+For each visit and for change, read the four columns `all_tissue`, `retained_tissue`, `all_scale` and `retained_scale` with the corresponding suffix. They refer to the same eligible set and its retained subset within a row. In this file, `all_scale_change` is the change contrast on the target scale. Subtract the all-pair tissue value to obtain `scale_shift_all_change`. The total displacement equals that shift plus `selection_tissue_change` plus `interaction_change`. The interaction equals the selection shift on the target scale minus the shift on tissue. The reference row reports the denominator contrast separately. Its interaction fields are blank. When a reconstruction is missing, compare its matched tissue columns with its own reconstructed columns.
+
+The optional permutation module computes the absolute difference in means across all outcome allocations for up to 50,000 allocations. Larger sets use 20,000 random permutations by default with a plus-one correction and seed 20261213. Exchangeability is an assumption of this sensitivity analysis. The Hodges–Lehmann estimate is the median of all between-group pairwise differences. The accompanying rank-inversion interval assumes a common-shape location shift without ties. The rank distribution is enumerated for up to 300 observations and approximated thereafter. For sparse samples a finite two-sided interval may be unavailable. A constant vector returns the observed constant shift.
+
+## NACI study results
+
+The study replay requires separately prepared local inputs. It is independent of the general command-line tool and shares its permutation procedure.
+
+```sh
+python -B naci.py PRIVATE_INPUT NEW_AGGREGATE_DIRECTORY
 ```
 
-Include exact two-sided permutation tests and Hodges-Lehmann location shifts:
+The `PRIVATE_INPUT` directory requires seven files. Each numeric matrix is tab-separated, compressed with gzip and indexed by unique gene symbols. The 42 specimen columns are matched using their coded identifiers. The program verifies pair keys, outcomes and score agreement, then orders each visit by case key for deterministic resampling.
 
-```bash
-python -B serial_audit.py synthetic.tsv DEMO trial_perm.tsv --thresholds 0.1 0.15 0.2 0.25 0.3 --exact-permutation
-```
+| File | Required content |
+| --- | --- |
+| inputs/naci_meta.tsv | id, case, time, non_pCR and project for 21 paired patients |
+| scores.tsv | Same five fields and IP_default, IP_unfiltered, n_default, n_unfiltered, mass_default, mass_unfiltered, ok_default and ok_unfiltered |
+| inputs/naci.tsv.gz | 17,970 shared tissue genes after normalisation over 19,735 mapped genes, on a linear per-million scale |
+| inputs/recon.tsv.gz | Analytical reconstruction of the 17,970 genes, on a linear per-million scale |
+| inputs/ref.tsv.gz | Fixed eight-lineage reference with 29,184 genes, equal-donor mean linear profiles, tumour lineage in the first column |
+| Z_default.tsv.gz | Initial InstaPrism tumour allocation with the default abundance filter, 17,950 genes |
+| Z_unfiltered.tsv.gz | Initial allocation without the optional abundance filter, 17,959 genes |
 
-## Input Table Schema
+The upstream sources are [Science Data Bank collection 11624](https://doi.org/10.57760/sciencedb.11624) and the [Fan et al. supplementary tables](https://doi.org/10.1038/s41588-023-01570-0). Access and reuse follow their respective terms. Follow [the refit guide](INSTRUCTIONS.md) for input preparation, the R environment, two filter settings, sensitivity analysis and keyed comparisons. The two gene maps and study summaries are study materials distributed separately. No patient data, fitted objects or clinical worksheets are shipped here.
 
-Input is a tab-separated (`.tsv`) file with two rows per patient (`T1` and `T2`) and the following columns:
+## Additional workflows
 
-| Column | Description |
-|---|---|
-| `case` | De-identified participant key linking `T1` and `T2` |
-| `time` | Visit identifier (`T1` for baseline, `T2` for follow-up) |
-| `non_pCR` | Binary clinical outcome (`1` for `non-pCR` / non-responder; `0` for `pCR` / responder) |
-| `tech_ok` | Optional technical quality flag (`1` = usable, `0` = technical assay failure; defaults to `1`) |
-| `score` | Continuous composition / tumour-content score evaluated against `--thresholds` at `T2` |
-| `epi` | Log-scale epithelial reference summary (e.g., `Epi9`) subtracted to form `Relative` |
-| `Tissue_<MARKER>` | Whole-biopsy log-scale expression for target `<MARKER>` |
-| `Reconstructed_<MARKER>` | Optional deconvolved tumour-compartment log-scale expression for `<MARKER>` |
+- published_score.py checks the published percentile scores from the supplementary workbook with local visit metadata.
+- external_analysis.py and external_availability.py use separate public GEO data and local companion source manifests. See each command's help for download options. Keep raw data outside the checkout.
+- cross_trial.py and simulate.py use a companion calibration.tsv alongside the scripts. The former also needs prepared cervical and GEO inputs. It checks the specified moments against those data. The latter generates synthetic trials. See the supplied study materials for the calibration file and study-specific figure scripts.
 
-## Companion Study Scripts (`study/`)
+## Version and scope
 
-The `study/` subdirectory contains the reference-based marker-mass-corrected deconvolution solver (`solver.py`), reference builder (`atlas.py`), `InstaPrism` wrapper (`fit.R`), donor-resampling refitter (`refit.py`), paired bootstrap contrast scripts (`paired.py`, `crossed.py`), and input checksum verifier (`prepare_naci.py`, `Input_hashes.tsv`) for reproducing all empirical analyses from the cited public repositories (Science Data Bank `11624`, `TCGA-CESC`, GEO `GSE297041`, `GSE297038`, `GSE303300`, `GSE26511`, `GSE70035`, `GSE208654`, PRIDE `PXD055203`, and ArrayExpress `E-MTAB-12305`).
-
-## License
-
-Released under the OSI-approved **MIT License** (see `LICENSE`). Third-party public clinical and molecular datasets remain governed by their respective repository terms (including `CC BY-NC 4.0` for Science Data Bank collection `11624`).
+Version 1.2.0 includes four-cell contrasts, missingness by scale, descriptive standardised differences, an isolated R workflow and checks for initial allocations and summary tables. The study/ folder is preserved for the earlier 1.0.0 methods. Use the top-level scripts together. Files in study/ are not dependencies of the new workflow. Source data and third-party software retain their own terms. The MIT licence covers our code.
