@@ -1,6 +1,21 @@
-# serial-audit 1.2.0
+# serial-audit 1.3.0
 
 A source distribution for auditing paired baseline and on-treatment measurements. The software reports how a follow-up eligibility rule changes the baseline contrast, the follow-up contrast and the difference in paired changes. Each four-cell comparison holds patient membership constant while changing expression scale.
+
+## New source tools in 1.3.0
+
+Download the full source archive to use the additional commands. The installed serial-audit entry point still runs the original marker workflow. The new tools run directly from this directory with the same Python environment.
+
+* [Matrix audit, ranking bounds and comparison of two rankings](TOOLS.md) analyse matched visits.
+* [Incomplete screening records](BLIND.md) give attainable limits from recorded counts and partial decisions.
+* [Record verification at a fixed budget](BUDGET.md) reports feasible coverage and an upper bound on the optimum, including when a search is stopped early. For small logs, records.py compares all budgets and [schedule.py](SCHEDULE.md) chooses a nested order.
+
+Try a local example with synthetic inputs.
+
+    python -B budget.py schedule_example.tsv ../budget_example --budget 0 1 2
+    python -B test_budget.py
+
+Do not put private inputs, links between visits or selected record positions into public repositories.
 
 ## Quick start
 

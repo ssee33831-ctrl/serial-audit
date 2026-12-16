@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 from scipy.stats import norm, t
 from statsmodels.stats.proportion import confint_proportions_2indep
-__version__ = '1.2.0'
+__version__ = '1.3.0'
 
 LEGACY = ('marker rule scale retained_pCR retained_non exclusion_difference lower upper '
           'T1 T1_low T1_high T2 T2_low T2_high change change_low change_high shift_T2 shift_low shift_high').split()
