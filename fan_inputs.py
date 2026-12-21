@@ -170,7 +170,7 @@ def run(args):
     if args.atlas:
         import sys
         from threadpoolctl import threadpool_limits
-        check(args.solver_dir and (args.solver_dir/'solver.py').is_file(), 'Point --solver-dir to serial-audit 1.2.0 source')
+        check(args.solver_dir and (args.solver_dir/'solver.py').is_file(), 'Set --solver-dir to the directory containing solver.py (use --solver-dir . from the full source root)')
         sys.path.insert(0,str(args.solver_dir.resolve()))
         import solver
         rule = pd.read_csv(HERE/'atlas_genes.tsv',sep='\t',keep_default_na=False)
