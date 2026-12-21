@@ -1,0 +1,30 @@
+local_pair_code	visit	region	local_specimen_code	site	scheduled	treatment_arm	material_available	pathology_status	pathology_metric	value	unit	section_link	assay_batch	assay_status	analysis_name	included	score	threshold	scale	decision_source	rule_version	relative_study_day_or_cycle	reason	response_definition	response_group	ypT	ypN
+SYN01	T1	main	M01T1	synthetic	1	sim	1	pass	area	40	%	same	Q1	pass	demo	1	0.8	bottom 20%	whole	simulation	v1	0		synthetic label	non-pCR	unknown	unknown
+SYN01	T2	main	M01T2	synthetic	1	sim	1	pass	area	40	%	same	Q1	pass	demo	0	0.01	bottom 20%	whole	simulation	v1	14	ranked out	synthetic label	non-pCR	unknown	unknown
+SYN02	T1	main	M02T1	synthetic	1	sim	1	pass	area	40	%	same	Q1	pass	demo	1	0.8	bottom 20%	whole	simulation	v1	0		synthetic label	non-pCR	unknown	unknown
+SYN02	T2	main	M02T2	synthetic	1	sim	1	pass	area	40	%	same	Q1	pass	demo	1	0.2	bottom 20%	whole	simulation	v1	14		synthetic label	non-pCR	unknown	unknown
+SYN03	T1	main	M03T1	synthetic	1	sim	1	pass	area	40	%	same	Q1	pass	demo	1	0.8	bottom 20%	whole	simulation	v1	0		synthetic label	non-pCR	unknown	unknown
+SYN03	T2	main	M03T2	synthetic	1	sim	1	pass	area	40	%	same	Q1	pass	demo	1	0.3	bottom 20%	whole	simulation	v1	14		synthetic label	non-pCR	unknown	unknown
+SYN04	T1	main	M04T1	synthetic	1	sim	1	pass	area	40	%	same	Q1	pass	demo	1	0.8	bottom 20%	whole	simulation	v1	0		synthetic label	non-pCR	unknown	unknown
+SYN04	T2	main	M04T2	synthetic	1	sim	1	pass	area	40	%	same	Q1	pass	demo	1	0.4	bottom 20%	whole	simulation	v1	14		synthetic label	non-pCR	unknown	unknown
+SYN05	T1	main	M05T1	synthetic	1	sim	1	pass	area	40	%	same	Q1	pass	demo	1	0.8	bottom 20%	whole	simulation	v1	0		synthetic label	non-pCR	unknown	unknown
+SYN05	T2	main	M05T2	synthetic	1	sim	1	pass	area	40	%	same	Q1	pass	demo	1	0.5	bottom 20%	whole	simulation	v1	14		synthetic label	non-pCR	unknown	unknown
+SYN06	T1	main	M06T1	synthetic	1	sim	1	pass	area	40	%	same	Q1	pass	demo	1	0.8	bottom 20%	whole	simulation	v1	0		synthetic label	pCR	unknown	unknown
+SYN06	T2	main	M06T2	synthetic	1	sim	1	pass	area	40	%	same	Q1	pass	demo	0	0.02	bottom 20%	whole	simulation	v1	14	ranked out	synthetic label	pCR	unknown	unknown
+SYN07	T1	main	M07T1	synthetic	1	sim	1	pass	area	40	%	same	Q1	pass	demo	1	0.8	bottom 20%	whole	simulation	v1	0		synthetic label	pCR	unknown	unknown
+SYN07	T2	main	M07T2	synthetic	1	sim	1	pass	area	40	%	same	Q1	pass	demo	1	0.6	bottom 20%	whole	simulation	v1	14		synthetic label	pCR	unknown	unknown
+SYN08	T1	main	M08T1	synthetic	1	sim	1	pass	area	40	%	same	Q1	pass	demo	1	0.8	bottom 20%	whole	simulation	v1	0		synthetic label	pCR	unknown	unknown
+SYN08	T2	main	M08T2	synthetic	1	sim	1	pass	area	40	%	same	Q1	pass	demo	1	0.7	bottom 20%	whole	simulation	v1	14		synthetic label	pCR	unknown	unknown
+SYN09	T1	main	M09T1	synthetic	1	sim	1	pass	area	40	%	same	Q1	pass	demo	1	0.8	bottom 20%	whole	simulation	v1	0		synthetic label	pCR	unknown	unknown
+SYN09	T2	main	M09T2	synthetic	1	sim	1	pass	area	40	%	same	Q1	pass	demo	1	0.8	bottom 20%	whole	simulation	v1	14		synthetic label	pCR	unknown	unknown
+SYN10	T1	main	M10T1	synthetic	1	sim	1	pass	area	40	%	same	Q1	pass	demo	1	0.8	bottom 20%	whole	simulation	v1	0		synthetic label	pCR	unknown	unknown
+SYN10	T2	main	M10T2	synthetic	1	sim	1	pass	area	40	%	same	Q1	pass	demo	1	0.9	bottom 20%	whole	simulation	v1	14		synthetic label	pCR	unknown	unknown
+SYN11	T1	main	M11T1	synthetic	1	sim	1	pass	area	40	%	same	Q1	pass	demo	1	0.8	bottom 20%	whole	simulation	v1	0		synthetic label	unknown	unknown	unknown
+SYN11	T2	main		synthetic	1	sim	0	not_assessed	area		%			not_assayed	demo	0		bottom 20%	whole	simulation	v1	14	no material	synthetic label	unknown	unknown	unknown
+SYN12	T1	main	M12T1	synthetic	1	sim	1	pass	area	40	%	same	Q1	pass	demo	1	0.8	bottom 20%	whole	simulation	v1	0		synthetic label	unknown	unknown	unknown
+SYN12	T2	main	M12T2	synthetic	1	sim	1	fail	area	0	%	same		not_assayed	demo	0		bottom 20%	whole	simulation	v1	14	no viable tumour	synthetic label	unknown	unknown	unknown
+SYN13	T1	main	M13T1	synthetic	1	sim	1	pass	area	40	%	same	Q1	pass	demo	1	0.8	bottom 20%	whole	simulation	v1	0		synthetic label	unknown	unknown	unknown
+SYN13	T2	main	M13T2	synthetic	1	sim	1	pass	area	40	%	same		fail	demo	0		bottom 20%	whole	simulation	v1	14	library failure	synthetic label	unknown	unknown	unknown
+SYN14	T1	main	M14T1	synthetic	1	sim	1	pass	area	40	%	same	Q1	pass	demo	1	0.8	bottom 20%	whole	simulation	v1	0		synthetic label	unknown	unknown	unknown
+SYN15	T1	main	M15T1	synthetic	1	sim	1	pass	area	40	%	same	Q1	pass	demo	1	0.8	bottom 20%	whole	simulation	v1	0		synthetic label	unknown	unknown	unknown
+SYN15	T2	main		synthetic	0	sim			area		%				demo			bottom 20%	whole	simulation	v1	14	not scheduled	synthetic label	unknown	unknown	unknown
