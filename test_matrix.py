@@ -8,6 +8,12 @@ import pandas as pd
 from matrix_audit import audit, keyed, reference, contrast, choose
 
 
+def audit_fixture(*args, **options):
+    # The synthetic fixture has a prespecified tie score for the s2/s9 boundary.
+    options.setdefault("ties", "secondary")
+    return audit(*args, **options)
+
+
 def toy():
     folder = Path(__file__).resolve().parent
     return [keyed(folder/(v+".tsv")) for v in ["meta", "t1", "t2"]]
@@ -18,11 +24,11 @@ class MatrixTests(unittest.TestCase):
         self.meta, self.t1, self.t2 = toy()
 
     def runaudit(self, **kwargs):
-        return audit(self.meta, self.t1, self.t2, **kwargs)
+        return audit_fixture(self.meta, self.t1, self.t2, **kwargs)
 
     def test_enumerated_bounds(self):
         meta, t1, t2 = toy()
-        _, v, _ = audit(meta, t1, t2, refs=["q"])
+        _, v, _ = audit_fixture(meta, t1, t2, refs=["q"])
         h = meta.high.values == "1"
         j = v[(v.population == "common") & (v.visit == "paired")].set_index("feature")
         z = t2.reindex(t1.index).astype(float) - t1.astype(float)
@@ -135,11 +141,18 @@ class MatrixTests(unittest.TestCase):
             self.runaudit(ties="error")
         _, _, s = self.runaudit()
         self.assertEqual(s.iloc[0].boundary_tied, 2)
-        # Primary boundary s2/s9; tie values choose s9. Keys instead choose s2.
-        a = self.runaudit(ties="key")[0].set_index("stage")
+        with self.assertRaisesRegex(ValueError, "tied"):
+            audit(self.meta, self.t1, self.t2)
+        with self.assertRaisesRegex(ValueError, "Invalid rule"):
+            self.runaudit(ties="key")
         b = self.runaudit()[0].set_index("stage")
-        self.assertEqual(int(a.loc["whole_retained","high"]), 4)
         self.assertEqual(int(b.loc["whole_retained","high"]), 3)
+        self.meta.loc[["s2", "s9"], "tie"] = ["0", "1"]
+        a = self.runaudit()[0].set_index("stage")
+        self.assertEqual(int(a.loc["whole_retained","high"]), 4)
+        self.meta.loc["s9", "tie"] = "0"
+        with self.assertRaisesRegex(ValueError, "tied"):
+            self.runaudit()
 
     def test_fraction_half_up(self):
         v = np.arange(52)
@@ -179,7 +192,7 @@ class MatrixTests(unittest.TestCase):
         for unit in (1., 1e-12, 1e12):
             with self.subTest(unit=unit):
                 t = pd.DataFrame(rows * unit, index=self.meta.index)
-                _, _, s = audit(self.meta, t, t)
+                _, _, s = audit_fixture(self.meta, t, t)
                 self.assertTrue((s.loc[s.visit == "T1", "R"] > 0).all())
                 self.assertTrue((s.centered_reason == "zero_reference").all())
                 self.assertTrue(s.centered_ratio.isna().all())
@@ -189,7 +202,7 @@ class MatrixTests(unittest.TestCase):
                 # Subtracting two visits can leave roundoff on a smaller scale.
                 x = np.random.default_rng(2).uniform(0, 10, (len(self.meta), 4))
                 a, b = [pd.DataFrame(z * unit, index=self.meta.index) for z in (x, x + .1)]
-                _, _, s = audit(self.meta, a, b)
+                _, _, s = audit_fixture(self.meta, a, b)
                 r = s[s.visit == "paired"]
                 self.assertTrue(r.ratio.isna().all() and r.centered_ratio.isna().all())
                 self.assertTrue((r.R == 0).all() and (r.centered_R == 0).all())
@@ -198,7 +211,7 @@ class MatrixTests(unittest.TestCase):
         rows = np.arange(len(self.meta))[:, None] * .1 + np.array([.1, .2, .3])
         rows[0, 1] += 1e-9
         t = pd.DataFrame(rows * 1e-12, index=self.meta.index)
-        _, _, s = audit(self.meta, t, t)
+        _, _, s = audit_fixture(self.meta, t, t)
         r = s[s.visit == "T1"]
         self.assertTrue((r.centered_R > 0).all())
         self.assertTrue(np.isfinite(r.centered_ratio).all())
@@ -213,7 +226,7 @@ class MatrixTests(unittest.TestCase):
                 self.assertEqual(ref.iloc[2].draws, 24)
             for unit in (1e-12, 1e12):
                 with self.subTest(options=options, unit=unit):
-                    _, _, res = audit(self.meta, self.t1.astype(float) * unit,
+                    _, _, res = audit_fixture(self.meta, self.t1.astype(float) * unit,
                                       self.t2.astype(float) * unit, refs=["q"], **options)
                     for prefix in ("", "centered_"):
                         np.testing.assert_array_equal(res[prefix+"upper"], ref[prefix+"upper"])

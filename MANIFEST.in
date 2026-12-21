@@ -1,0 +1,2 @@
+include QUICKSTART.md LICENSE CITATION.cff
+recursive-include serial_audit/examples *.tsv *.R *.py *.md

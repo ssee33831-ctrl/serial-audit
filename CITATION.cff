@@ -1,0 +1,14 @@
+cff-version: 1.2.0
+message: "Please cite serial-audit by version and record the checksum of the distribution used."
+type: software
+title: "serial-audit: Separating expression scaling from sample selection in serial cancer biopsies"
+authors:
+  - family-names: "Zhou"
+    given-names: "Hang"
+    affiliation: "Obstetrics and Gynecology Hospital of Fudan University"
+  - family-names: "Ding"
+    given-names: "Jingxin"
+    affiliation: "Obstetrics and Gynecology Hospital of Fudan University"
+version: "1.4.0"
+license: MIT
+repository-code: "https://github.com/ssee33831-ctrl/serial-audit"

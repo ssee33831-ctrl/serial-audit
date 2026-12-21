@@ -1,10 +1,29 @@
-# serial-audit 1.3.0
+# serial-audit 1.4.0
 
-A source distribution for auditing paired baseline and on-treatment measurements. The software reports how a follow-up eligibility rule changes the baseline contrast, the follow-up contrast and the difference in paired changes. Each four-cell comparison holds patient membership constant while changing expression scale.
+How much does a paired expression contrast change when the included patients or the expression scale changes? This package separates those contributions and reports which signed mean differences are supported by every patient list consistent with the available screening records. Its bounds apply to the supplied measurements and rules. Unmeasured samples and refitted statistical models require separate analyses.
 
-## New source tools in 1.3.0
+## Install and check
 
-Download the full source archive to use the additional commands. The installed serial-audit entry point still runs the original marker workflow. The new tools run directly from this directory with the same Python environment.
+Use Python 3.10 or later. From the root of the downloaded GitHub source, in a new environment, run the following commands.
+
+```sh
+python -m pip install .
+serial-audit --version
+python -I -B -m unittest -v serial_audit.test_package
+```
+
+See the [quick start](QUICKSTART.md) for the installed examples, commands, expected values and the optional AnnData and R bridges. The five commands are `decompose`, `bound`, `budget`, `interval` and `visit-log`. The previous single-marker command is available as `serial-audit-marker` and as `python serial_audit.py` in this checkout. Do not use real patient identifiers in demonstrations.
+
+### Changes since 1.3.0
+
+* Both partial-record and budget workflows reject ambiguous stratum labels. Keyed inputs must agree in patient order.
+* `bound` reports guarantees, contrasts that can never reach the signed floor and unresolved features separately. The former combined count is now `no_certificate`. See [the definitions](BLIND.md).
+* Statistical screens exclude features with zero variance in both groups. Raw-effect checks still evaluate them. The interval solver reports supported group-size ranges.
+* The installable package includes a visit-log parser, a Python API and synthetic examples. The full GitHub archive retains the earlier companion scripts and their tests. The wheel and Python source distribution contain the reusable package only.
+
+For reproducibility, report the version, distribution checksum and version-specific DOI when available. The [1.3.0 archive](https://doi.org/10.5281/zenodo.25303129) preserves the previous interface.
+
+## Additional source tools
 
 * [Matrix audit, ranking bounds and comparison of two rankings](TOOLS.md) analyse matched visits.
 * [Incomplete screening records](BLIND.md) give attainable limits from recorded counts and partial decisions.
@@ -17,9 +36,9 @@ Try a local example with synthetic inputs.
 
 Do not put private inputs, links between visits or selected record positions into public repositories.
 
-## Quick start
+## Legacy marker workflow
 
-Use Python 3.12 and the versions in `requirements.txt` for the tested configuration. The source distribution requires NumPy, pandas, SciPy, statsmodels and threadpoolctl. The general tool runs directly, or can be installed with `python -m pip install .` in an appropriate project environment. The package entry point covers the general tool. Study scripts run from the source directory.
+Use Python 3.12 and the versions in `requirements.txt` for the tested configuration. The source distribution requires NumPy, pandas, SciPy, statsmodels and threadpoolctl. The general tool runs directly, or can be installed with `python -m pip install .` in an appropriate project environment. Use `serial-audit-marker` for these legacy marker analyses. Study scripts run from the source directory.
 
 Run from the directory containing this file with new output names.
 

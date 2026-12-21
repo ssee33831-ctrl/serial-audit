@@ -15,14 +15,14 @@ Use a tab-separated file containing one row per patient. Supply the following fo
 | --- | --- |
 | high | 0 for lower response and 1 for higher response |
 | status | `failed` for a verified exclusion, `kept` for a verified retention and `unknown` otherwise |
-| stratum | Nonempty string, for example a baseline sequencing batch. Use a single constant if only response-group counts are known |
+| stratum | Unpadded, nonmissing string, for example a baseline sequencing batch. Use a single constant if only response-group counts are known |
 | excluded_total | Number excluded within the combination of high and stratum, repeated unchanged on every row of that cell. This count includes verified exclusions |
 
 The exclusion is from the paired comparison. If several reasons affect the same person, count that person once. The program checks consistency of the reported totals with the verified statuses and requires two retained patients or more in each response group. Missing expression, unknown group membership and missing stratum totals require separate assumptions. Do not enter zeros in place of missing features.
 
 ## Output and interpretation
 
-`features.tsv` reports the smallest and largest attainable group 0 minus group 1 mean difference for each feature. `positive` or `negative` means every admissible completion has that sign and reaches the requested absolute magnitude. `unresolved` includes a sign ambiguity, a possible zero or any failure to reach the magnitude threshold. Use `--threshold 0` for sign alone. A tolerance of 1e-10 applies to both the magnitude test and the exclusion of zero. `summary.tsv` gives retained counts, distinct feasible lists and feature totals by result. These are deterministic limits conditional on the data and counts. They assign no likelihood to individual lists.
+`features.tsv` reports the smallest and largest attainable group 0 minus group 1 mean difference for each feature. `positive` or `negative` means every admissible completion has that sign and reaches the requested absolute magnitude. `always_below` means no completion meets the joint sign and magnitude criterion, including a zero contrast at a zero floor. `unresolved` means at least one completion meets the criterion, but the same signed result is not guaranteed across all lists. The previous combined count is now `no_certificate`. It equals `always_below + unresolved`. The number certified is the sum of the two signed counts. Use `--threshold 0` for sign alone. A tolerance of 1e-10 applies to both the magnitude test and the exclusion of zero. `summary.tsv` gives retained counts, distinct feasible lists and feature totals by result. These are deterministic limits conditional on the data and counts. They assign no likelihood to individual lists.
 
 The synthetic input has four feasible lists. Its first and third features are guaranteed positive and negative respectively at 0.25. Its second feature is unresolved. Keep individual statuses and row-level input private.
 

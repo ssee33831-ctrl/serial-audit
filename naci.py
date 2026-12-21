@@ -10,7 +10,7 @@ from statsmodels.stats.multitest import multipletests
 from statsmodels.stats.proportion import confint_proportions_2indep
 from threadpoolctl import threadpool_limits
 import solver
-from serial_audit import _robust_perm_hl
+from serial_audit.legacy import _robust_perm_hl
 
 PANEL = 'CALR CD24 TAPBP CLDN4 PRDX4 IDO1 DST PSMB8 PSMB10 EFEMP1 FOSB A2ML1 IRF1 CEACAM6 ALDH1A3'.split()
 EPI = 'EPCAM CDH1 KRT18 KRT19 DSG3 DSC2 SERPINB5 CLDN7 PKP3'.split()

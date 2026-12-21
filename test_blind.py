@@ -73,7 +73,13 @@ def test_synthetic():
             status = np.where(((exact > 1e-10) & (exact >= tau - 1e-10)).all(0), 'positive',
                      np.where(((exact < -1e-10) & (exact <= -tau + 1e-10)).all(0),
                               'negative', 'unresolved'))
+            can_pass = ((np.abs(exact) > 1e-10) & (np.abs(exact) >= tau - 1e-10)).any(0)
+            status = np.where(can_pass, status, 'always_below')
             np.testing.assert_array_equal(status, out.guaranteed)
+            assert summary['always_below'] == int((~can_pass).sum())
+            assert summary['unresolved'] == int((status == 'unresolved').sum())
+            assert summary['certified'] + summary['no_certificate'] == exact.shape[1]
+            assert summary['no_certificate'] == summary['always_below'] + summary['unresolved']
             compared += exact.shape[1]
     print('Synthetic checks passed:', compared, 'feature/threshold cases,', lists,
           'lists,', invalid, 'invalid inputs, seed', SEED)

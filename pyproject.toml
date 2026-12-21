@@ -1,48 +1,46 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "serial-audit"
-version = "1.3.0"
-description = "Paired biopsy contrasts across expression scales and sample eligibility rules"
-readme = "README.md"
-license = { file = "LICENSE" }
+version = "1.4.0"
+description = "Auditing sample exclusions, compartment rescaling, incomplete logs, and uncertain purity rankings in paired tumour transcriptomes"
+readme = "QUICKSTART.md"
 requires-python = ">=3.10"
+license = "MIT"
 authors = [
-  { name = "Hang Zhou" },
-  { name = "Jingxin Ding" }
+  {name = "Hang Zhou"},
+  {name = "Jingxin Ding"},
 ]
 keywords = [
-  "longitudinal-biopsies",
-  "clinical-trials",
-  "bulk-rna-seq",
+  "transcriptomics",
+  "longitudinal-biopsy",
+  "neoadjuvant-therapy",
+  "sensitivity-analysis",
   "deconvolution",
-  "selection-bias",
-  "translational-oncology"
-]
-classifiers = [
-  "Development Status :: 5 - Production/Stable",
-  "Intended Audience :: Science/Research",
-  "License :: OSI Approved :: MIT License",
-  "Operating System :: OS Independent",
-  "Programming Language :: Python :: 3",
-  "Programming Language :: Python :: 3.10",
-  "Programming Language :: Python :: 3.11",
-  "Programming Language :: Python :: 3.12",
-  "Topic :: Scientific/Engineering :: Bio-Informatics",
-  "Topic :: Scientific/Engineering :: Medical Science Apps."
+  "anndata",
 ]
 dependencies = [
   "numpy>=1.26",
   "pandas>=2.1",
   "scipy>=1.11",
   "statsmodels>=0.14",
-  "threadpoolctl>=3.1"
+  "threadpoolctl>=3.1",
 ]
 
+[project.optional-dependencies]
+anndata = ["anndata>=0.10"]
+
+[project.urls]
+"Repository" = "https://github.com/ssee33831-ctrl/serial-audit"
+
 [project.scripts]
-serial-audit = "serial_audit:main"
+serial-audit = "serial_audit.cli:main"
+serial-audit-marker = "serial_audit.legacy:main"
 
 [tool.setuptools]
-py-modules = ["serial_audit"]
+packages = ["serial_audit"]
+
+[tool.setuptools.package-data]
+serial_audit = ["examples/*.tsv", "examples/*.R", "examples/*.py", "examples/*.md"]

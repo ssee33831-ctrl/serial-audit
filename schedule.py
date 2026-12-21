@@ -63,9 +63,12 @@ def main():
     p.add_argument('--local-witness', action='store_true',
                    help='also save sensitive row indices locally')
     args = p.parse_args()
-    x = pd.read_table(args.pairs, keep_default_na=False, dtype={'stratum': str})
+    from serial_audit.matrix import read_tsv
+    x = read_tsv(args.pairs)
     if list(x.columns[:3]) != ['high','failed','stratum']:
         p.error('first columns must be high failed stratum')
+    for col in ('high', 'failed'):
+        x[col] = pd.to_numeric(x[col], errors='raise')
     a = Audit(x.iloc[:,3:], x.high, x.failed, x.stratum)
     summaries, order = steps(scores(a, args.threshold))
     table = pd.DataFrame(summaries)
