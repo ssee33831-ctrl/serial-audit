@@ -4,7 +4,9 @@ How much does a paired expression contrast change when the included patients or 
 
 ## Install and check
 
-Use Python 3.10 or later. From the root of the downloaded GitHub source, in a new environment, run the following commands.
+Install serial-audit 1.4.0 directly with Python 3.10 or later. No earlier serial-audit package, Git tag or archived release is required. The [GitHub release](https://github.com/ssee33831-ctrl/serial-audit/releases/tag/v1.4.0) provides the wheel and Python source distribution. The [Zenodo archive](https://doi.org/10.5281/zenodo.25494605) contains the full source tree, including the companion scripts, solver and synthetic examples.
+
+To install from the full source, extract it and run the following commands from its root in a fresh environment.
 
 ```sh
 python -m pip install .
@@ -12,16 +14,16 @@ serial-audit --version
 python -I -B -m unittest -v serial_audit.test_package
 ```
 
-See the [quick start](QUICKSTART.md) for the installed examples, commands, expected values and the optional AnnData and R bridges. The five commands are `decompose`, `bound`, `budget`, `interval` and `visit-log`. The previous single-marker command is available as `serial-audit-marker` and as `python serial_audit.py` in this checkout. Do not use real patient identifiers in demonstrations.
+See the [quick start](QUICKSTART.md) for the installed examples, commands, expected values and the optional AnnData and R bridges. The five commands are `decompose`, `bound`, `budget`, `interval` and `visit-log`. The single-marker command is available as `serial-audit-marker` and as `python serial_audit.py` in this checkout. Do not use real patient identifiers in demonstrations.
 
-### Changes since 1.3.0
+### Features in 1.4.0
 
 * Both partial-record and budget workflows reject ambiguous stratum labels. Keyed inputs must agree in patient order.
 * `bound` reports guarantees, contrasts that can never reach the signed floor and unresolved features separately. The former combined count is now `no_certificate`. See [the definitions](BLIND.md).
 * Statistical screens exclude features with zero variance in both groups. Raw-effect checks still evaluate them. The interval solver reports supported group-size ranges.
-* The installable package includes a visit-log parser, a Python API and synthetic examples. The full GitHub archive retains the earlier companion scripts and their tests. The wheel and Python source distribution contain the reusable package only.
+* The installable package includes a visit-log parser, a Python API and synthetic examples. The full source archive also includes the companion scripts and their tests. The wheel and Python source distribution contain the reusable package only.
 
-For reproducibility, report the version, distribution checksum and version-specific DOI when available. The [1.3.0 archive](https://doi.org/10.5281/zenodo.25303129) preserves the previous interface.
+For reproducibility, report the version, the checksum of the file used and the [version-specific DOI](https://doi.org/10.5281/zenodo.25494605).
 
 ## Additional source tools
 
@@ -105,4 +107,4 @@ The upstream sources are [Science Data Bank collection 11624](https://doi.org/10
 
 ## Version and scope
 
-Version 1.2.0 includes four-cell contrasts, missingness by scale, descriptive standardised differences, an isolated R workflow and checks for initial allocations and summary tables. The study/ folder is preserved for the earlier 1.0.0 methods. Use the top-level scripts together. Files in study/ are not dependencies of the new workflow. Source data and third-party software retain their own terms. The MIT licence covers our code.
+For atlas preparation, run `fan_inputs.py` from the root of the full source tree and pass `--solver-dir .` to use the included `solver.py`. See [study instructions](INSTRUCTIONS.md) for the required data, gene maps and R dependencies. The optional `study/` scripts are included for historical reproducibility and run separately from the installable package. Source data and third-party software retain their own terms. The MIT licence covers our code.
