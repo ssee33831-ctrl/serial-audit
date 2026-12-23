@@ -1,29 +1,36 @@
-# serial-audit 1.4.0
+# serial-audit 1.5.0
 
 How much does a paired expression contrast change when the included patients or the expression scale changes? This package separates those contributions and reports which signed mean differences are supported by every patient list consistent with the available screening records. Its bounds apply to the supplied measurements and rules. Unmeasured samples and refitted statistical models require separate analyses.
 
 ## Install and check
 
-Install serial-audit 1.4.0 directly with Python 3.10 or later. No earlier serial-audit package, Git tag or archived release is required. The [GitHub release](https://github.com/ssee33831-ctrl/serial-audit/releases/tag/v1.4.0) provides the wheel and Python source distribution. The [Zenodo archive](https://doi.org/10.5281/zenodo.25494605) contains the full source tree, including the companion scripts, solver and synthetic examples.
+Install serial-audit 1.5.0 directly with Python 3.10 or later. No earlier serial-audit package, Git tag or archived release is required. The [GitHub release](https://github.com/ssee33831-ctrl/serial-audit/releases/tag/v1.5.0) provides the wheel and Python source distribution. The release also provides the full source tree, including the companion scripts, solver and synthetic examples.
 
 To install from the full source, extract it and run the following commands from its root in a fresh environment.
 
 ```sh
 python -m pip install .
 serial-audit --version
-python -I -B -m unittest -v serial_audit.test_package
+python -I -B -m unittest -v serial_audit.test_package serial_audit.test_labels serial_audit.test_visits serial_audit.test_reviewed
+python -I -B -m serial_audit.example_measured
 ```
 
 See the [quick start](QUICKSTART.md) for the installed examples, commands, expected values and the optional AnnData and R bridges. The five commands are `decompose`, `bound`, `budget`, `interval` and `visit-log`. The single-marker command is available as `serial-audit-marker` and as `python serial_audit.py` in this checkout. Do not use real patient identifiers in demonstrations.
 
-### Features in 1.4.0
+### New in 1.5.0
+
+* Labelled audits check patient order on every confirmation and feature order on signed orientations. A permutation raises an error before a bound is calculated. Use aligned Series with a labelled DataFrame or use arrays consistently in positional mode.
+* A visit log can record matrix availability independently of assay quality and analysis inclusion. Use the new 29-column template for measured-pair audits. The parser still accepts older logs for the original stage summaries.
+* `audit_from_visits` and `audit_from_measured_anndata` include measured exclusions in fixed-budget audits. The existing `audit_from_anndata` performs the score-based analysis. See [the worked example](QUICKSTART.md#measured-pairs-and-assay-quality).
+
+### Existing workflows
 
 * Both partial-record and budget workflows reject ambiguous stratum labels. Keyed inputs must agree in patient order.
 * `bound` reports guarantees, contrasts that can never reach the signed floor and unresolved features separately. The former combined count is now `no_certificate`. See [the definitions](BLIND.md).
 * Statistical screens exclude features with zero variance in both groups. Raw-effect checks still evaluate them. The interval solver reports supported group-size ranges.
 * The installable package includes a visit-log parser, a Python API and synthetic examples. The full source archive also includes the companion scripts and their tests. The wheel and Python source distribution contain the reusable package only.
 
-For reproducibility, report the version, the checksum of the file used and the [version-specific DOI](https://doi.org/10.5281/zenodo.25494605).
+For reproducibility, report the version, the checksum of the file used and the version-specific DOI listed under [Zenodo versions](https://doi.org/10.5281/zenodo.25196070).
 
 ## Additional source tools
 

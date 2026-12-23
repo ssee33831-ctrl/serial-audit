@@ -47,5 +47,5 @@ stages = pd.read_table("flow.tsv")
 np.testing.assert_array_equal(stages[(stages.visit == "pair") & (stages.outcome == "all")].passed,
                               [12, 11, 10, 8])
 np.testing.assert_equal(len(stages), 48)
-np.testing.assert_equal(sa.__version__, "1.4.0")
+np.testing.assert_equal(sa.__version__, "1.5.0")
 print("PASS five console commands and numeric output checks.")

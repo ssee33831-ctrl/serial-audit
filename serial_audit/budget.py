@@ -49,7 +49,7 @@ class Budget:
                     np.maximum(1., np.abs(w).sum(0)))
         if not np.isfinite(self.err).all():
             raise ArithmeticError("overflow, rescale input")
-        self.base = audit.floor(np.zeros_like(audit.f), np.sign(audit.value))[target]
+        self.base = audit._floor(np.zeros_like(audit.f), np.sign(audit.value))[target]
         self.groups, self.tails, self.solo, self.required = [], [], [], []
         self.costs = w[audit.f]
         for ix, r in zip(audit.cells, audit.r):
@@ -86,7 +86,7 @@ class Budget:
     def direct(self, ids):
         a = np.zeros_like(self.a.f)
         a[self.rows[list(ids)]] = True
-        y = self.a.floor(a, np.sign(self.a.value))[self.target]
+        y = self.a._floor(a, np.sign(self.a.value))[self.target]
         return int(self.hit(y).sum())
 
     def _count(self, y, ids):

@@ -1,4 +1,4 @@
-"""Local visit log parser. Only the aggregate stage table is written by the CLI."""
+"""Parse local visit logs. Only the aggregate stage table is exported by the CLI."""
 from pathlib import Path
 import numpy as np
 import pandas as pd
@@ -10,12 +10,13 @@ VISIT_LOG_COLUMNS = (
     "material_available pathology_status pathology_metric value unit section_link "
     "assay_batch assay_status analysis_name included score threshold scale "
     "decision_source rule_version relative_study_day_or_cycle reason response_definition "
-    "response_group ypT ypN"
+    "response_group ypT ypN matrix_available"
 ).split()
 VISIT_LOG_REQUIRED = (
     "local_pair_code visit region local_specimen_code scheduled material_available "
     "pathology_status assay_status analysis_name included response_group"
 ).split()
+MEASURED_RULE = "exclude_measured_qc_failures_and_analysis_exclusions"
 STAGES = ("material_available", "pathology_status", "assay_status", "included")
 FAILURES = ("absent_tissue", "pathology_failure", "assay_or_qc_failure",
             "excluded_with_measured_pair")
@@ -66,6 +67,35 @@ def _path(row):
     return states, "included"
 
 
+def _matrix(row):
+    """A missing row leaves availability open. QC can fail on an existing matrix."""
+    if row is None or missing(row["matrix_available"]):
+        return None
+    flag = str(row["matrix_available"]).strip().lower()
+    if flag in {"0", "0.0", "false", "no"}:
+        return 0
+    if flag not in {"1", "1.0", "true", "yes"}:
+        raise ValueError("matrix_available must be 0, 1 or unknown.")
+    if (decision(row["scheduled"]) != 1 or decision(row["material_available"]) != 1
+            or str(row["assay_status"]).strip().lower() in
+            {"not_assayed", "not_done", "not_applicable"}):
+        raise ValueError("A matrix requires a scheduled specimen and a performed assay.")
+    return 1
+
+
+def _both(flags):
+    return 0 if 0 in flags else None if None in flags else 1
+
+
+def _budget_flag(measured, pair):
+    """Exclude measured QC failures and subsequent analysis exclusions."""
+    if measured != 1:
+        return pd.NA
+    if pair[2] == 0:
+        return 1
+    return 1 - pair[3] if pair[3] is not None else pd.NA
+
+
 def _pair(paths):
     if any(s == "not_scheduled" for _, s in paths):
         return (None,) * 4, "not_scheduled"
@@ -113,10 +143,17 @@ def parse_visit_log(log_input, baseline_visit="T1", followup_visit="T2",
 
     Pick one named analysis and region. Preserve every participant in that
     analysis, including those with a missing row in the selected region.
+    With matrix_available, use the reported availability at both visits to
+    define measured pairs. QC failures on such pairs count as exclusions in
+    budget_failed even if the final inclusion decision was never reached.
+    Without the column, retain the historical assay-pass definition of
+    measurable_pair. Those logs support aggregate or score-ranked analyses
+    only. The four stage denominators are the same under both formats.
     """
     df = read_tsv(log_input) if isinstance(log_input, (str, Path)) else log_input.copy()
     if not isinstance(df, pd.DataFrame) or not df.columns.is_unique:
         raise ValueError("Expected a data frame with unique columns.")
+    explicit = "matrix_available" in df.columns
     absent = set(VISIT_LOG_REQUIRED) - set(df.columns)
     if absent or df.empty:
         raise ValueError(f"Require a populated visit log. Missing columns {sorted(absent)}")
@@ -161,21 +198,42 @@ def parse_visit_log(log_input, baseline_visit="T1", followup_visit="T2",
         rows = {r["visit"]: r for r in z[z.region.eq(str(region))].to_dict("records")}
         paths = [_path(rows.get(v)) for v in visits]
         pair, status = _pair(paths)
+        if explicit:
+            available = [_matrix(rows.get(v)) for v in visits]
+            measured = _both(available)
+            presence = dict(zip(visits + ("pair",), available + [measured]))
         for v, (path, reason) in zip(visits + ("pair",), paths + [(pair, status)]):
             records.append(dict(**{c: rows.get(v, {}).get(c, "") for c in
                                    ("local_specimen_code", "reason", "assay_batch", "score",
                                     "threshold", "scale", "rule_version", "relative_study_day_or_cycle")},
                                 id=pid, visit=v, region=region, outcome=label, path=path,
                                 stage_status=reason, **dict(zip(STAGES, path))))
+            if explicit:
+                source = rows.get(v, {})
+                records[-1].update(matrix_available=presence[v],
+                                   assay_status_source=source.get("assay_status", pd.NA),
+                                   included_source=source.get("included", pd.NA))
         t2 = rows.get(visits[1], {})
         score = t2.get("score")
         people.append(dict(id=pid, high=h, **cov, stage_status=status,
                            score=np.nan if missing(score) else float(score),
                            baseline_assay_available=int(paths[0][0][2] == 1),
                            followup_assay_available=int(paths[1][0][2] == 1),
-                           measurable_pair=int(pair[2] == 1),
+                           measurable_pair=measured if explicit else int(pair[2] == 1),
                            retained=pair[3], failed=1 - pair[3] if pair[3] is not None else pd.NA))
-    frame = pd.DataFrame(people).astype({"high": "Int64", "retained": "Int64", "failed": "Int64"})
-    return dict(stage_table=_aggregate(records, visits + ("pair",)), patients=frame,
-                visits=pd.DataFrame(records).drop(columns="path"),
-                analysis_name=analysis_name, region=region, visit_labels=visits)
+        if explicit:
+            people[-1].update(baseline_matrix_available=available[0],
+                              followup_matrix_available=available[1],
+                              assay_pass_pair=pair[2], budget_failed=_budget_flag(measured, pair))
+    patient_flags = ("high", "retained", "failed")
+    visits_frame = pd.DataFrame(records).drop(columns="path")
+    if explicit:
+        patient_flags += ("baseline_matrix_available", "followup_matrix_available",
+                          "measurable_pair", "assay_pass_pair", "budget_failed")
+        visits_frame = visits_frame.astype(dict.fromkeys(STAGES + ("matrix_available",), "Int64"))
+    frame = pd.DataFrame(people).astype(dict.fromkeys(patient_flags, "Int64"))
+    result = dict(stage_table=_aggregate(records, visits + ("pair",)), patients=frame,
+                  visits=visits_frame, analysis_name=analysis_name, region=region, visit_labels=visits)
+    if explicit:
+        result.update(high_response_group=high, low_response_group=low, budget_rule=MEASURED_RULE)
+    return result

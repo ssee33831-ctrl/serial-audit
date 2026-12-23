@@ -12,7 +12,13 @@ from .visits import key, parse_visit_log
 def _check_log(log, meta, keep, sample_keys, labels, high, low):
     check(tuple(log["visit_labels"]) == labels, "Log visit labels disagree with the matrix.")
     patients = log["patients"].set_index("id")
+    check(patients.measurable_pair.notna().all(),
+          "Resolve unknown pair availability before score ranking.")
     measured = patients.loc[patients.measurable_pair == 1]
+    if "assay_pass_pair" in measured:
+        check(measured.assay_pass_pair.eq(1).fillna(False).all(),
+              "Score ranking requires known QC passes for every measured pair. "
+              "For recorded QC exclusions use audit_from_measured_anndata.")
     check(measured.index.is_unique and set(measured.index) == set(meta.index),
           "Provide every measured pair in the log, including measured exclusions, exactly once.")
     measured = measured.loc[meta.index]
@@ -41,6 +47,7 @@ def audit_from_anndata(adata, patient_col="patient_id", visit_col="visit",
     Each observation name is a specimen code. Use normalized log expression.
     When supplied, a log must match the specimens, measured set, outcomes,
     follow-up scores and retained set. Do not include unmeasured visits in X.
+    For measured QC exclusions use audit_from_measured_anndata instead.
     """
     obs = adata.obs.copy()
     labels = key(baseline_visit), key(followup_visit)
@@ -135,7 +142,9 @@ def verify_statistical_targets(changes_df, high_response, failed_flag, strata=No
     h, f = binary(high_response), binary(failed_flag)
     if strata is not None and not isinstance(strata, (str, bytes)):
         strata = list(strata)
-    base = Audit(x, h, f, strata)
+    # The labelled input vectors have been checked against x above. The
+    # solver operates on their positional arrays, including after screening.
+    base = Audit(x.to_numpy(), h, f, strata)
     mask = base.target(delta_floor)
     if hedges_g_floor is not None or welch_p_max is not None or fdr_max is not None:
         y = x.to_numpy(float)
@@ -166,7 +175,7 @@ def verify_statistical_targets(changes_df, high_response, failed_flag, strata=No
     out = dict(targets=len(names), feature_names=names, k_excluded=base.k, verified_by_budget={})
     if not names:
         return out
-    solver = Budget(Audit(x.loc[:, mask], h, f, strata), delta_floor)
+    solver = Budget(Audit(x.loc[:, mask].to_numpy(), h, f, strata), delta_floor)
     for b in sorted({0, base.k, *budgets}):
         if b <= base.k:
             rec, _ = solver.solve(b, max_sets=max_sets, max_alloc=512)

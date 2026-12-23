@@ -15,7 +15,7 @@ def scores(audit, threshold=.25, limit=4096):
     for subset in range(2**audit.k):
         verified = np.zeros_like(audit.f)
         verified[failures] = (subset & (1 << np.arange(audit.k))) != 0
-        floor = audit.floor(verified, np.sign(audit.value))
+        floor = audit._floor(verified, np.sign(audit.value))
         values.append(int((target & (floor > TOL) & (floor >= threshold - TOL)).sum()))
     return values
 

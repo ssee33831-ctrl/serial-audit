@@ -21,6 +21,35 @@ def check_alignment(matrix, *vectors):
             index = series.index
 
 
+def _labels(index, which):
+    if (not index.is_unique or not len(index) or
+            any(not isinstance(k, str) or k != k.strip() or
+                k.casefold() in {"", "na", "n/a", "nan", "none", "null", "<na>", "nat"} or
+                any(ord(c) < 32 or c in "\u200b\ufeff" for c in k) for k in index)):
+        raise ValueError(f"Require unique nonmissing, unpadded text labels for {which}.")
+
+
+def _axis(index, which):
+    # Keep numeric labels, including the row numbers used by TSV commands.
+    if (index.is_unique and len(index) and
+            all(isinstance(k, (int, float, np.integer, np.floating))
+                and not isinstance(k, (bool, np.bool_)) and np.isfinite(k)
+                for k in index)):
+        return
+    _labels(index, which)
+
+
+def _aligned(series, index, which, values=None):
+    if not isinstance(series, pd.Series):
+        raise ValueError(f"{which} must be a labelled pandas Series.")
+    _axis(series.index, which)
+    if not series.index.equals(index):
+        raise ValueError(f"{which} labels or order differ from the recorded axis.")
+    if series.isna().any() or (values is not None and not series.isin(values).all()):
+        raise ValueError(f"{which} contains missing or invalid values.")
+    return series.to_numpy(copy=True)
+
+
 def checked_strata(values, n):
     """Preserve exact codes. Never split a cell by padding or missing labels."""
     if isinstance(values, (str, bytes)):
@@ -45,10 +74,32 @@ def binary(v):
     return x.astype(bool)
 
 class Audit:
-    """Rows are complete pairs. A True flag denotes a recorded exclusion."""
-    def __init__(self,Y,high,failed,strata=None):
-        check_alignment(Y, high, failed, strata)
-        Y=np.asarray(Y,float)
+    """Rows are measured pairs. A true flag denotes a recorded exclusion.
+
+    Supply a DataFrame with patient-indexed Series in the same order, or
+    supply all arrays in a fixed positional order. For the default 0..n-1
+    DataFrame row index, positional constructor inputs are also accepted
+    together. DataFrame audits always require labelled floor arguments.
+    """
+    def __init__(self, Y, high, failed, strata=None):
+        self._patients = self._features = None
+        vectors = (high, failed, strata)
+        labelled = any(isinstance(v, (pd.Series, pd.DataFrame)) for v in vectors)
+        if isinstance(Y, pd.DataFrame):
+            _axis(Y.index, "patients")
+            _axis(Y.columns, "features")
+            self._patients = Y.index.copy(deep=True)
+            self._features = Y.columns.copy(deep=True)
+            if labelled or not Y.index.equals(pd.RangeIndex(len(Y))):
+                high = _aligned(high, self._patients, "high", [0, 1])
+                failed = _aligned(failed, self._patients, "failed", [0, 1])
+                if strata is not None:
+                    strata = _aligned(strata, self._patients, "strata")
+            Y = Y.to_numpy(dtype=float, copy=True)
+        elif labelled:
+            raise ValueError("Provide a DataFrame to align labelled patient vectors.")
+        else:
+            Y = np.asarray(Y, float)
         self.h=h=binary(high)
         self.f=f=binary(failed)
         if Y.ndim!=2 or not Y.shape[1] or not np.isfinite(Y).all() or len(h)!=len(Y) or f.shape!=h.shape:
@@ -66,8 +117,32 @@ class Audit:
         self.count=prod(comb(len(i),r) for i,r in zip(self.cells,self.r))
         self.k=sum(self.r)
 
-    def floor(self,confirmed,sign):
-        """Minimum signed contrast over every completion of these verified failures."""
+    def floor(self, confirmed, sign):
+        """Minimum oriented contrast. Require each labelled axis in its original order."""
+        if self._patients is None:
+            if any(isinstance(v, (pd.Series, pd.DataFrame)) for v in (confirmed, sign)):
+                raise ValueError("Cannot align labelled vectors to a positional matrix.")
+            orient = np.asarray(sign)
+            if (orient.shape not in ((), self.value.shape)
+                    or orient.dtype.kind not in "iuf"
+                    or not np.isin(orient, [-1, 1] if orient.ndim == 0 else [-1, 0, 1]).all()):
+                raise ValueError("Supply a scalar sign or one orientation per feature.")
+            return self._floor(confirmed, orient)
+        c = _aligned(confirmed, self._patients, "confirmed", [0, 1])
+        if (isinstance(sign, (int, float, np.integer, np.floating))
+                and not isinstance(sign, (bool, np.bool_)) and sign in (-1, 1)):
+            s = float(sign)
+        else:
+            signs = _aligned(sign, self._features, "sign", [-1, 1])
+            if any(isinstance(v, (bool, np.bool_)) or not isinstance(
+                    v, (int, float, np.integer, np.floating)) for v in signs):
+                raise ValueError("Provide numeric +1 or -1 feature signs.")
+            s = signs.astype(float)
+        return pd.Series(self._floor(c, s), name="oriented_floor",
+                         index=self._features.copy(deep=True))
+
+    def _floor(self,confirmed,sign):
+        """Internal arrays use the constructor order. Zero signs omit null targets."""
         a=binary(confirmed)
         if a.shape!=self.f.shape or (a & ~self.f).any():raise ValueError("invalid verified subset")
         w=self.w*sign
@@ -80,7 +155,7 @@ class Audit:
 
     def bounds(self):
         z=np.zeros_like(self.f)
-        return self.floor(z,1),-self.floor(z,-1)
+        return self._floor(z,1),-self._floor(z,-1)
 
     def frontier(self):
         """Optimal lower margins at each budget. A different subset per column."""
@@ -123,7 +198,7 @@ class Audit:
             for choice in combinations(np.flatnonzero(self.f),j):
                 a=np.zeros_like(self.f)
                 a[list(choice)]=True
-                y=self.floor(a,np.sign(self.value))
+                y=self._floor(a,np.sign(self.value))
                 n=int((target&(y>TOL)&(y>=threshold-TOL)).sum())
                 if not nums or n>best:best=n;winner=choice
                 nums.append(n)

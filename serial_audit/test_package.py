@@ -30,7 +30,7 @@ def demo():
 
 class TestSoftware(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(sa.__version__, "1.4.0")
+        self.assertEqual(sa.__version__, "1.5.0")
         for name in sa.__all__:
             self.assertTrue(hasattr(sa, name))
 

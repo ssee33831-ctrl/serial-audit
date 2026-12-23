@@ -9,6 +9,6 @@ authors:
   - family-names: "Ding"
     given-names: "Jingxin"
     affiliation: "Obstetrics and Gynecology Hospital of Fudan University"
-version: "1.4.0"
+version: "1.5.0"
 license: MIT
 repository-code: "https://github.com/ssee33831-ctrl/serial-audit"

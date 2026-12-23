@@ -1,4 +1,4 @@
-# serial-audit 1.4.0
+# serial-audit 1.5.0
 
 Measure how retaining different pairs and changing expression scale affect two-visit group contrasts. All installed examples use synthetic inputs. Record the package version, command, tolerances and checksums of the input and distribution used for each analysis.
 
@@ -7,8 +7,8 @@ Measure how retaining different pairs and changing expression scale affect two-v
 Use a fresh virtual environment with the Python dependencies declared in `pyproject.toml` already available. The AnnData example uses the optional `anndata` dependency. Building from source also requires setuptools 77 or later and wheel. The R example requires R and Bioconductor SummarizedExperiment. Run one of the two local installation commands per environment.
 
 ```sh
-python -m pip install --no-index --no-deps serial_audit-1.4.0-py3-none-any.whl
-python -m pip install --no-index --no-build-isolation --no-deps serial_audit-1.4.0.tar.gz
+python -m pip install --no-index --no-deps serial_audit-1.5.0-py3-none-any.whl
+python -m pip install --no-index --no-build-isolation --no-deps serial_audit-1.5.0.tar.gz
 ```
 
 For a source checkout from GitHub, use `python -m pip install --no-index --no-build-isolation --no-deps .` in a disposable copy. The public interface uses modules within the Python package. Study-specific workflows remain separate.
@@ -17,7 +17,8 @@ Open a writable directory outside the distribution. Activate the installed virtu
 
 ```sh
 serial-audit --version
-python -I -B -m unittest -v serial_audit.test_package
+python -I -B -m unittest -v serial_audit.test_package serial_audit.test_labels serial_audit.test_visits serial_audit.test_reviewed
+python -I -B -m serial_audit.example_measured
 python -I -B -c "import serial_audit as s, pathlib, shutil; shutil.copytree(pathlib.Path(s.__file__).parent / 'examples', 'demo')"
 cd demo
 python -I -B check_cli.py
@@ -25,7 +26,7 @@ Rscript --vanilla check_bridge.R
 python -I -B check_anndata.py
 ```
 
-The expected version is `serial-audit 1.4.0`. The R bridge uses `python` on PATH by default. Set the environment variable `SA_PYTHON` to the absolute path of the installed interpreter if needed. The AnnData example also runs independently of R. When R output is present it checks all 12 paired cells and all flow counts against the R export.
+The expected version is `serial-audit 1.5.0`. The R bridge uses `python` on PATH by default. Set the environment variable `SA_PYTHON` to the absolute path of the installed interpreter if needed. The AnnData example also runs independently of R. When R output is present it checks all 12 paired cells and all flow counts against the R export.
 
 ## Five commands and expected results
 
@@ -67,9 +68,66 @@ The `budget` command uses the complete exclusion log. Its `unresolved` count con
 
 Use one unpadded, nonmissing stratum label per pair. The Python API also accepts homogeneous finite numeric codes. Supply aligned, unique pandas indices or use positional arrays in identical row order. Exclude identifiers from feature columns. For optional statistical screens, a feature constant in each group has no estimable standardized effect or Welch test. Such a feature is excluded from those screens and assigned P = 1 for the BH family. Its raw contrast remains estimable.
 
+## Checking labelled confirmations
+
+```python
+import pandas as pd
+from serial_audit import IncompleteLogAudit, FixedBudgetSolver
+
+ids = list("ABCDEF")
+y = pd.DataFrame({"X": [-5, 2, 1, 1, 0, 0], "Zero": [0] * 6}, index=ids)
+high = pd.Series([0, 0, 0, 0, 1, 1], index=ids)
+failed = pd.Series([1, 1, 0, 0, 0, 0], index=ids)
+confirmed = pd.Series([0, 1, 0, 0, 0, 0], index=ids)
+audit = IncompleteLogAudit(y, high, failed)
+print(audit.floor(confirmed, 1)["X"])    # -2
+print(-audit.floor(confirmed, -1)["X"])  #  1
+result, _ = FixedBudgetSolver(audit, threshold=0.25).solve(1)
+print(result["lower"], result["upper"], result["unresolved"])
+```
+
+Use a finite change matrix with unique, nonempty, unpadded text labels on each axis. The direct audit also accepts finite numeric labels. Specimen-linked adapters use text keys. The constructor takes patient-indexed Series for `high`, `failed` and any strata. It saves the original axes. Pass a binary patient-indexed Series to `floor` and a scalar orientation of +1 or −1 or a feature-indexed Series of those signs. The result is a feature-indexed Series. All vectors must match their axis exactly. Resolve mismatches against the source before changing order. The code cannot identify values that someone has attached to the wrong labels upstream.
+
+The endpoints for X are −2 and +1. Exchanging A and B in the confirmation Series raises a ValueError, even though both are recorded exclusions. Use NumPy arrays throughout for a positional audit only if you can establish row and feature order independently.
+
+## Measured pairs and assay quality
+
+The [29-column template](serial_audit/examples/visit_log_template.tsv) adds `matrix_available` to the 28-column visit log. Enter 1 for a measured profile available on the selected scale, 0 for a known absence and `unknown` for unresolved availability. A zero expression value is a measurement. Each row belongs to one participant, visit, region and analysis. A recorded matrix requires a scheduled visit and a specimen. QC denotes quality control. Preserve the assay result and reason even if the analysis stops at QC.
+
+| Circumstance at a visit | matrix_available | assay_status | included | Consequence for a pair with the other visit complete and passing |
+|---|---|---|---|---|
+| No specimen, material_available = 0 | 0 | not_assayed | not_assessed | Outside the measured set |
+| Specimen obtained, assay never performed | 0 | not_assayed | not_assessed | Outside the measured set |
+| Failed assay without a matrix | 0 | fail | not_assessed | Outside the measured set |
+| Existing matrix fails QC | 1 | fail | not_assessed | Measured and excluded under the example rule |
+| Downstream analysis exclusion | 1 | pass | fail | Measured and excluded at the inclusion stage |
+| Complete and retained | 1 | pass | pass | Measured and retained |
+| Matrix present, QC unknown | 1 | unknown | not_assessed | Measured, decision unresolved |
+| Missing visit row | unknown | unknown | unknown | Availability unresolved |
+
+`parse_visit_log` preserves the four-stage table, visit reasons and original assay and inclusion entries in `assay_status_source` and `included_source`. A missing row stays unknown. In the patient table, `measurable_pair` describes matrix availability at both visits. A known absence precludes a pair. Otherwise both flags must be known to resolve availability. `assay_pass_pair` records whether the pair passed through the assay stage. The terminal `retained` and `failed` fields remain missing after an earlier failure.
+
+The example study rule assigns `budget_failed = 1` to measured QC failures and subsequent analysis exclusions and 0 to measured, retained pairs. Unmeasured pairs and unresolved decisions have a missing budget flag. The adapters stop when pair availability is unresolved or any measured pair lacks a known outcome or budget decision. Use this rule only when it agrees with the study definition. For a different prespecified rule, construct the complete labelled `failed` vector from the appropriate records and use `IncompleteLogAudit` directly. The separate single-table `bound` command addresses partial status information with known totals.
+
+Run the example with Python and the package installed.
+
+```python
+from serial_audit import audit_from_visits, FixedBudgetSolver
+from serial_audit.example_measured import fixture
+
+table, obs, expression = fixture()
+first, second = [expression.loc[obs.visit.eq(t)] for t in ("T1", "T2")]
+result = audit_from_visits(first, second, table)
+print(result["paired_patients"], result["retained"], result["excluded"])  # 54 49 5
+solver = FixedBudgetSolver(result["audit"])
+print(solver.solve(5)[0]["lower"])  # 2
+```
+
+For this synthetic dataset the first visit has five finite profiles that fail quality control. All 54 pairs have measurements, 49 pass and the five failures have no downstream inclusion decision. The two input DataFrames have specimen codes as rows and identical feature columns in the same order. Provide all measured pairs, including exclusions. Use the parsed patient order for an optional strata Series. To use AnnData with the same visit log, call `audit_from_measured_anndata(adata, table)` with specimen codes as observation names and `patient_id`, `visit` and `response` in `obs`. Use `layer` for a named matrix. Both adapters compute follow-up minus baseline. Sparse matrices are densified.
+
 ## Local visit log and AnnData
 
-The blank `visit_log_template.tsv` proposes local fields. The populated `visit_log.tsv` is synthetic. Each row describes one participant, visit, region and analysis. Keep the keys and detailed records under institutional access controls. Review small cells before sharing aggregated output.
+The blank `visit_log_template.tsv` proposes local fields. The populated `visit_log.tsv` illustrates the earlier 28-column format with synthetic data. Use the new template for the measured-pair adapters. Each row describes one participant, visit, region and analysis. Keep the keys and detailed records under institutional access controls. Review small cells before sharing aggregated output.
 
 | Fields | Interpretation |
 |---|---|

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "serial-audit"
-version = "1.4.0"
+version = "1.5.0"
 description = "Auditing sample exclusions, compartment rescaling, incomplete logs, and uncertain purity rankings in paired tumour transcriptomes"
 readme = "QUICKSTART.md"
 requires-python = ">=3.10"

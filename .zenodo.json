@@ -2,8 +2,8 @@
   "title": "serial-audit: Separating expression scaling from sample selection in serial cancer biopsies",
   "upload_type": "software",
   "license": "MIT",
-  "version": "1.4.0",
-  "description": "Open-source software for paired gene expression studies. It separates sample retention from expression rescaling, bounds changes under incomplete screening records and uncertain rankings, and evaluates shared verification budgets. Includes an aggregate visit log, synthetic examples, regression tests and bridges for AnnData and SummarizedExperiment.",
+  "version": "1.5.0",
+  "description": "Software for paired gene expression studies. It separates sample selection from expression rescaling, bounds contrasts under incomplete screening records and uncertain rankings, and evaluates shared verification budgets. This version checks patient and feature labels for confirmation vectors and distinguishes measured profiles that fail quality control from missing measurements. It includes synthetic examples, tests, and adapters for AnnData and SummarizedExperiment.",
   "creators": [
     {
       "name": "Zhou, Hang",
